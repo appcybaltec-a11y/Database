@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: database
+    env: node
+    rootDirectory: admin-portal/server
+    buildCommand: npm install
+    startCommand: npm start
