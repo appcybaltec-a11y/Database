@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Admin Portal</title>
+<style>
+body{margin:0;font-family:system-ui;background:#f9fafb;color:#111827}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:230px;background:#1f2937;color:#fff;padding:16px;display:flex;flex-direction:column;gap:4px}
+.sidebar h2{margin:0 0 12px}
+.sidebar h3{margin:14px 0 4px;font-size:12px;text-transform:uppercase;color:#9ca3af}
+.sidebar button{background:transparent;color:#fff;border:none;text-align:left;padding:8px 10px;cursor:pointer;border-radius:6px;text-transform:capitalize;font-size:15px;width:100%}
+.sidebar button.active,.sidebar button:hover{background:#374151}
+.sidebar .note{margin-top:auto;font-size:12px;color:#9ca3af}
+.content{flex:1;padding:24px;min-width:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.card{background:#fff;padding:16px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.card span{text-transform:capitalize;color:#6b7280;display:block}
+.card strong{font-size:24px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.1);margin-bottom:20px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #e5e7eb;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h1,h2{text-transform:capitalize}
+h2{font-size:18px}
+.banner{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:8px;margin-bottom:16px}
+.actions button,.toolbar button{padding:4px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;margin-right:6px}
+.actions button.approve{border-color:#86efac;background:#f0fdf4}
+.actions button.reject{border-color:#fca5a5;background:#fef2f2}
+.toolbar{margin-bottom:16px}
+pre{background:#fff;padding:12px;border-radius:8px;overflow:auto}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+<h2>Admin Portal</h2>
+<div id="nav"></div>
+<div class="note">Live data via server-side login per app. No token in the browser.</div>
+</aside>
+<main class="content" id="main"></main>
+</div>
+<script>
+// Views added one app at a time as each API is provided.
+const GROUPS=[
+  {title:"Beemie (App 2)", views:[
+    {id:"b2-dashboard", label:"Dashboard", kind:"stats", url:"/api/beemie/stats", toolbar:"broadcast"},
+    {id:"b2-users", label:"Users", kind:"table", url:"/api/beemie/users", actions:"b2user"},
+    {id:"b2-verifications", label:"Verifications", kind:"table", url:"/api/beemie/verification/requests", actions:"b2verify"},
+    {id:"b2-reports", label:"Reports", kind:"table", url:"/api/beemie/reports", actions:"b2report"},
+  ]},
+  {title:"Apprhyno", views:[
+    {id:"ap-dashboard", label:"Dashboard", kind:"stats", url:"/api/apprhyno/dashboard", sections:"apprhyno"},
+    {id:"ap-payments", label:"Payments", kind:"table", url:"/api/apprhyno/payments", actions:"payments"},
+    {id:"ap-providers", label:"Providers", kind:"table", url:"/api/apprhyno/providers", actions:"apupdate"},
+  ]},
+  {title:"Express Ghana", views:[
+    {id:"gh-stats", label:"Stats", kind:"stats", url:"/api/ghana/stats"},
+    {id:"gh-users", label:"Users", kind:"table", url:"/api/ghana/users"},
+    {id:"gh-bookings", label:"Bookings", kind:"table", url:"/api/ghana/bookings"},
+    {id:"gh-flights", label:"Flights", kind:"table", url:"/api/ghana/flights"},
+    {id:"gh-jet-bookings", label:"Jet Bookings", kind:"table", url:"/api/ghana/jet-bookings"},
+    {id:"gh-pickups", label:"Pickups", kind:"table", url:"/api/ghana/pickups"},
+    {id:"gh-freights", label:"Freights", kind:"table", url:"/api/ghana/freights"},
+    {id:"gh-helicopter-bookings", label:"Helicopter Bookings", kind:"table", url:"/api/ghana/helicopter-bookings"},
+    {id:"gh-vehicle-bookings", label:"Vehicle Bookings", kind:"table", url:"/api/ghana/vehicle-bookings"},
+    {id:"gh-jets", label:"Jets", kind:"table", url:"/api/ghana/jets"},
+    {id:"gh-products", label:"Products", kind:"table", url:"/api/ghana/products"},
+  ]},
+  {title:"Beemie (App 1)", views:[
+    {id:"b1-stats", label:"Stats", kind:"stats", url:"/api/beemie1/stats"},
+    {id:"b1-users", label:"Users", kind:"table", url:"/api/beemie1/users?page=1&limit=50", actions:"b1user"},
+    {id:"b1-reports", label:"Reports", kind:"table", url:"/api/beemie1/reports", actions:"b1report"},
+  ]},
+  {title:"Export Ghana (Django)", views:[
+    {id:"dj-stats", label:"Stats", kind:"stats", url:"/api/django/stats"},
+    {id:"dj-events", label:"Events", kind:"table", url:"/api/django/events?limit=50"},
+    {id:"dj-sync", label:"Sync", kind:"stats", url:"/api/django/sync"},
+  ]},
+  {title:"Cybaltec Main", views:[
+    {id:"cyb-summary", label:"Summary", kind:"stats", url:"/api/cybaltec/summary"},
+    {id:"cyb-bookings", label:"Bookings", kind:"table", url:"/api/cybaltec/bookings?limit=50"},
+    {id:"cyb-payments", label:"Payments", kind:"table", url:"/api/cybaltec/payments?limit=50"},
+    {id:"cyb-invoices", label:"Invoices", kind:"table", url:"/api/cybaltec/invoices?limit=50"},
+    {id:"cyb-customers", label:"Customers", kind:"table", url:"/api/cybaltec/customers?limit=50"},
+    {id:"cyb-inquiries", label:"Inquiries", kind:"table", url:"/api/cybaltec/inquiries?limit=50"},
+  ]},
+  {title:"Cassie", views:[
+    {id:"cs-stats", label:"Stats", kind:"stats", url:"/api/cassie/stats"},
+    {id:"cs-users", label:"Users", kind:"table", url:"/api/cassie/accounts/users"},
+    {id:"cs-posts", label:"Posts", kind:"table", url:"/api/cassie/social/posts"},
+    {id:"cs-matches", label:"Matches", kind:"table", url:"/api/cassie/dating/matches"},
+  ]},
+];
+const VIEW_BY_ID={};
+for(const g of GROUPS) for(const v of g.views) VIEW_BY_ID[v.id]=v;
+let view="ap-dashboard";
+
+function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function fmt(v){if(v==null)return "";if(typeof v==="object")return JSON.stringify(v).slice(0,120);return String(v);}
+async function fetchJson(url,opts){
+  const r=await fetch(url,opts);
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error((d&&(d.error||d.message))||("HTTP "+r.status));
+  return d;
+}
+function renderNav(){
+  document.getElementById("nav").innerHTML=GROUPS.map(g=>"<h3>"+esc(g.title)+"</h3>"+g.views.map(v=>`<button class="${view===v.id?'active':''}" onclick="setView('${v.id}')">${esc(v.label)}</button>`).join("")).join("");
+}
+function setView(v){view=v;renderNav();renderMain();}
+function rowsOf(data){
+  if(Array.isArray(data)) return data;
+  if(data&&typeof data==="object"){
+    for(const k of ["items","data","results","users","verifications","requests","reports","pending","payments","providers","tickets","events"]){
+      if(Array.isArray(data[k])) return data[k];
+    }
+    const arr=Object.values(data).find(Array.isArray);
+    if(arr) return arr;
+  }
+  return [];
+}
+function rowId(r){return r&&(r.reference||r.id||r._id||r.userId||r.requestId||r.reportId||"");}
+function table(rows,actionsHtml){
+  if(!rows.length) return "<p>No rows returned.</p>";
+  const cols=[];
+  for(const r of rows) if(r&&typeof r==="object") for(const k of Object.keys(r)) if(!cols.includes(k)) cols.push(k);
+  const shown=cols.slice(0,8);
+  let h="<table><thead><tr>"+shown.map(c=>`<th>${esc(c)}</th>`).join("")+(actionsHtml?"<th>Actions</th>":"")+"</tr></thead><tbody>";
+  for(const r of rows){
+    h+="<tr>"+shown.map(c=>`<td title="${esc(fmt(r&&r[c]))}">${esc(fmt(r&&r[c]))}</td>`).join("");
+    if(actionsHtml) h+="<td class='actions'>"+actionsHtml(r)+"</td>";
+    h+="</tr>";
+  }
+  return h+"</tbody></table>";
+}
+// Body shapes for action/review/update endpoints are not documented field-by-field: prompt for JSON.
+async function sendJson(method,url,promptText){
+  const raw=prompt(promptText+"\nJSON body:","{}");
+  if(raw===null) return;
+  let body;
+  try{ body=JSON.parse(raw); }catch(e){ alert("Invalid JSON"); return; }
+  try{
+    await fetchJson(url,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    renderMain();
+  }catch(e){ alert(e.message); }
+}
+async function patchPayment(ref,action){
+  if(action==="reject"&&!confirm("Reject payment "+ref+"?")) return;
+  try{
+    await fetchJson("/api/apprhyno/payments/"+encodeURIComponent(ref)+"/"+action,{method:"PATCH",headers:{"Content-Type":"application/json"},body:"{}"});
+    renderMain();
+  }catch(e){ alert(e.message); }
+}
+async function putFixed(url,body){
+  try{
+    await fetchJson(url,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    renderMain();
+  }catch(e){ alert(e.message); }
+}
+function actionsFor(kind,section){
+  return (r)=>{
+    const id=rowId(r);
+    if(!id) return "";
+    const e=encodeURIComponent(id);
+    if(kind==="payments") return `<button class="approve" onclick="patchPayment('${esc(id)}','approve')">Approve</button><button class="reject" onclick="patchPayment('${esc(id)}','reject')">Reject</button>`;
+    if(kind==="b2user") return `<button onclick="sendJson('POST','/api/beemie/users/${e}/action','POST /admin/users/${esc(id)}/action')">Action</button>`;
+    if(kind==="b2verify") return `<button onclick="sendJson('POST','/api/beemie/verification/${e}/review','POST /verification/admin/${esc(id)}/review')">Review</button>`;
+    if(kind==="b2report") return `<button onclick="sendJson('POST','/api/beemie/reports/${e}/review','POST /reports/admin/${esc(id)}/review')">Review</button>`;
+    if(kind==="b1user") return `<button onclick="putFixed('/api/beemie1/users/${e}/premium',{})">Premium</button><button onclick="if(confirm('Deactivate this user?'))putFixed('/api/beemie1/users/${e}/deactivate',{})">Deactivate</button>`;
+    if(kind==="b1report") return `<button onclick="putFixed('/api/beemie1/reports/${e}/resolve',{status:'RESOLVED'})">Resolve</button>`;
+    if(kind==="apprhyno"||kind==="apupdate"){
+      const sec=section||"providers";
+      if(!["requests","providers","tickets"].includes(sec)) return "";
+      const rid=r.id||r._id||"";
+      if(!rid) return "";
+      const e2=encodeURIComponent(rid);
+      const assign=sec==="requests"?`<button onclick="sendJson('PATCH','/api/apprhyno/dashboard/requests/${e2}/assign','PATCH /dashboard/requests/${esc(rid)}/assign')">Assign</button>`:"";
+      return assign+`<button onclick="sendJson('PATCH','/api/apprhyno/dashboard/${sec}/${e2}','PATCH /dashboard/${sec}/${esc(rid)}')">Update</button>`;
+    }
+    return "";
+  };
+}
+
+async function renderMain(){
+  const main=document.getElementById("main");
+  const v=VIEW_BY_ID[view];
+  main.innerHTML="<h1>"+esc(v.label)+"</h1><p>Loading…</p>";
+  try{
+    const d=await fetchJson(v.url);
+    let h="<h1>"+esc(v.label)+"</h1>";
+    if(v.toolbar==="broadcast") h+="<div class='toolbar'><button onclick=\"sendJson('POST','/api/beemie/broadcast','POST /admin/broadcast')\">Broadcast</button></div>";
+    if(v.kind==="stats"){
+      let src=d||{};
+      if(!v.sections && Object.keys(src).length===1 && src.stats && typeof src.stats==="object" && !Array.isArray(src.stats)) src=src.stats;
+      const scalars=Object.entries(src).filter(([,val])=>val===null||typeof val!=="object");
+      if(scalars.length){
+        h+="<div class='cards'>"+scalars.map(([k,val])=>`<div class='card'><span>${esc(k)}</span><strong>${esc(fmt(val))}</strong></div>`).join("")+"</div>";
+      }
+      const sections=Object.entries(src).filter(([,val])=>Array.isArray(val));
+      if(sections.length){
+        for(const [name,rows] of sections){
+          const act=v.sections==="apprhyno"?(name==="payments"?actionsFor("payments"):actionsFor("apprhyno",name)):null;
+          h+="<h2>"+esc(name)+"</h2>"+table(rows,act);
+        }
+      }else if(!scalars.length){
+        h+="<pre>"+esc(JSON.stringify(d,null,2))+"</pre>";
+      }
+    }else{
+      const rows=rowsOf(d);
+      h+=table(rows,v.actions?actionsFor(v.actions):null);
+      if(!rows.length) h+="<pre>"+esc(JSON.stringify(d,null,2).slice(0,2000))+"</pre>";
+    }
+    main.innerHTML=h;
+  }catch(e){
+    main.innerHTML="<h1>"+esc(v.label)+"</h1><div class='banner'>"+esc(e.message)+"</div>";
+  }
+}
+renderNav();renderMain();
+</script>
+</body>
+</html>
